@@ -6,7 +6,7 @@ export async function GET(request: Request) {
   const id = searchParams.get("id");
 
   if (!id) {
-    return NextResponse.json({ error: "ID proposal diperlukan" }, { status: 400 });
+    return NextResponse.json({ error: "ID TKML diperlukan" }, { status: 400 });
   }
 
   try {
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     });
 
     if (!proposal) {
-      return NextResponse.json({ error: "Proposal tidak ditemukan" }, { status: 404 });
+      return NextResponse.json({ error: "Data TKML tidak ditemukan" }, { status: 404 });
     }
 
     return NextResponse.json(proposal);
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
 
     if (!id || !name || !businessType) {
       return NextResponse.json(
-        { error: "ID, Nama, dan Jenis Usaha wajib diisi" },
+        { error: "ID TKML, Nama TKML, dan Jenis Usaha wajib diisi" },
         { status: 400 }
       );
     }

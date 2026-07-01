@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import Link from "next/link";
 import { templates } from "../lib/templates";
 import {
   RABItem,
@@ -25,6 +26,7 @@ import {
   Save,
   Search,
   Database,
+  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -187,8 +189,8 @@ export default function RabDashboard() {
   const [selectedPresetId, setSelectedPresetId] = useState<string>("custom");
   const [isPrintMode, setIsPrintMode] = useState<boolean>(false);
   const [activeMobileTab, setActiveMobileTab] = useState<
-    "overview" | "items" | "validations"
-  >("overview");
+    "identity" | "overview" | "items" | "validations"
+  >("identity");
 
   // Database / Proposal states
   const [proposalId, setProposalId] = useState<string>("");
@@ -197,6 +199,17 @@ export default function RabDashboard() {
   const [isLoadingProposal, setIsLoadingProposal] = useState<boolean>(false);
   const [searchProposalId, setSearchProposalId] = useState<string>("");
   const [mySavedProposals, setMySavedProposals] = useState<{ id: string; name: string; businessType: string; updatedAt: string }[]>([]);
+
+  const handleLogout = async () => {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Gagal logout");
+      toast.success("Berhasil keluar!");
+      window.location.href = "/login";
+    } catch (e) {
+      toast.error("Gagal logout");
+    }
+  };
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -214,11 +227,11 @@ export default function RabDashboard() {
 
   const handleSaveToDatabase = async () => {
     if (!proposalId.trim()) {
-      toast.error("ID Proposal/Penerima wajib diisi!");
+      toast.error("ID TKML wajib diisi!");
       return;
     }
     if (!recipientName.trim()) {
-      toast.error("Nama Penerima wajib diisi!");
+      toast.error("Nama TKML wajib diisi!");
       return;
     }
     setIsSaving(true);
@@ -263,7 +276,7 @@ export default function RabDashboard() {
   const handleLoadFromDatabase = async (idToSearch?: string) => {
     const targetId = idToSearch || searchProposalId;
     if (!targetId.trim()) {
-      toast.error("Masukkan ID Proposal yang ingin dicari!");
+      toast.error("Masukkan ID TKML yang ingin dicari!");
       return;
     }
     setIsLoadingProposal(true);
@@ -718,11 +731,11 @@ export default function RabDashboard() {
           <div className="grid grid-cols-2 gap-4 mb-6 text-sm">
             <div>
               <p>
-                <span className="font-semibold">ID Proposal:</span>{" "}
+                <span className="font-semibold">ID TKML:</span>{" "}
                 {proposalId || "-"}
               </p>
               <p>
-                <span className="font-semibold">Nama Penerima / Usaha:</span>{" "}
+                <span className="font-semibold">Nama TKML:</span>{" "}
                 {recipientName || "-"}
               </p>
               <p>
@@ -852,7 +865,7 @@ export default function RabDashboard() {
         <div className="max-w-7xl mx-auto space-y-6">
           {/* HEADER DASHBOARD */}
           <div
-            className={`relative overflow-hidden rounded-3xl bg-linear-to-r from-blue-700 via-indigo-700 to-indigo-800 p-6 sm:p-8 text-white shadow-xl ${activeMobileTab === "overview" ? "block" : "hidden md:block"}`}
+            className={`relative overflow-hidden rounded-3xl bg-linear-to-r from-blue-700 via-indigo-700 to-indigo-800 p-6 sm:p-8 text-white shadow-xl ${activeMobileTab === "identity" ? "block" : "hidden md:block"}`}
           >
             <div className="absolute right-0 top-0 -mr-16 -mt-16 w-64 h-64 rounded-full bg-white/5 blur-2xl"></div>
             <div className="absolute left-1/3 bottom-0 -mb-16 w-48 h-48 rounded-full bg-indigo-500/10 blur-xl"></div>
@@ -871,15 +884,24 @@ export default function RabDashboard() {
                   laptop/gadget berdasarkan Pedoman Kementerian Ketenagakerjaan.
                 </p>
               </div>
+
+              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                <Link
+                  href="/admin"
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
+                >
+                  Admin Panel
+                </Link>
+              </div>
             </div>
           </div>
 
           {/* DATABASE INTERACTION PANEL */}
           <div
-            className={`grid grid-cols-1 md:grid-cols-3 gap-6 ${activeMobileTab === "overview" ? "block" : "hidden md:grid"}`}
+            className={`grid grid-cols-1 md:grid-cols-3 gap-6 ${activeMobileTab === "identity" ? "block" : "hidden md:grid"}`}
           >
-            {/* INPUT IDENTITAS & SAVE */}
-            <div className="md:col-span-2 bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-sm flex flex-col justify-between">
+            {/* INPUT IDENTITAS */}
+            <div className="md:col-span-2 bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-sm">
               <div>
                 <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
                   <Database className="text-indigo-600 dark:text-indigo-400" size={20} />
@@ -889,11 +911,11 @@ export default function RabDashboard() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                   <div>
                     <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                      ID Proposal / Penerima
+                      ID TKML
                     </label>
                     <input
                       type="text"
-                      placeholder="Contoh: PROPOSAL-01"
+                      placeholder="Contoh: TKML-01"
                       value={proposalId}
                       onChange={(e) => setProposalId(e.target.value)}
                       className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200 font-medium"
@@ -902,37 +924,17 @@ export default function RabDashboard() {
 
                   <div>
                     <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                      Nama Penerima / Nama Usaha
+                      Nama TKML
                     </label>
                     <input
                       type="text"
-                      placeholder="Contoh: Budi Santoso / Laundry Express"
+                      placeholder="Contoh: Budi Santoso"
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
                       className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200 font-medium"
                     />
                   </div>
                 </div>
-              </div>
-
-              <div className="flex justify-end pt-2 mt-4 border-t border-zinc-100 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={handleSaveToDatabase}
-                  disabled={isSaving || !proposalId.trim() || !recipientName.trim()}
-                  className={`flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold shadow-md transition-all cursor-pointer ${
-                    !proposalId.trim() || !recipientName.trim()
-                      ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
-                      : "bg-indigo-600 hover:bg-indigo-700 text-white hover:shadow-lg hover:scale-[1.01]"
-                  }`}
-                >
-                  {isSaving ? (
-                    <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                  ) : (
-                    <Save size={16} />
-                  )}
-                  <span>Simpan RAB ke Database</span>
-                </button>
               </div>
             </div>
 
@@ -945,13 +947,13 @@ export default function RabDashboard() {
                 </h2>
                 
                 <p className="text-xs text-zinc-400 font-light mb-4">
-                  Masukkan ID Proposal untuk memuat kembali draf data RAB yang telah disimpan dari database.
+                  Masukkan ID TKML untuk memuat kembali draf data RAB yang telah disimpan dari database.
                 </p>
 
                 <div className="space-y-3">
                   <input
                     type="text"
-                    placeholder="Masukkan ID Proposal..."
+                    placeholder="Masukkan ID TKML..."
                     value={searchProposalId}
                     onChange={(e) => setSearchProposalId(e.target.value)}
                     className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200 font-medium"
@@ -1253,8 +1255,25 @@ export default function RabDashboard() {
                   ))}
                 </div>
 
-                {/* Cetak / Ekspor RAB Button */}
-                <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                {/* Simpan & Cetak RAB Buttons */}
+                <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
+                  <button
+                    onClick={handleSaveToDatabase}
+                    disabled={isSaving || !isValidRAB || !proposalId.trim() || !recipientName.trim()}
+                    className={`w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-bold shadow-md transition-all ${
+                      isValidRAB && proposalId.trim() && recipientName.trim()
+                        ? "bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer hover:scale-[1.01] hover:shadow-lg"
+                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-450 dark:text-zinc-600 cursor-not-allowed"
+                    }`}
+                  >
+                    {isSaving ? (
+                      <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    ) : (
+                      <Save size={18} />
+                    )}
+                    <span>Simpan RAB ke Database</span>
+                  </button>
+
                   <button
                     onClick={() => setIsPrintMode(true)}
                     disabled={!isValidRAB}
@@ -1267,10 +1286,12 @@ export default function RabDashboard() {
                     <Printer size={18} />
                     <span>Cetak / Ekspor Dokumen RAB</span>
                   </button>
-                  {!isValidRAB && (
-                    <p className="text-[10.5px] text-center text-zinc-400 dark:text-zinc-500 mt-2.5 font-light">
-                      *Tombol cetak aktif otomatis setelah seluruh syarat
-                      validasi berwarna hijau
+
+                  {(!isValidRAB || !proposalId.trim() || !recipientName.trim()) && (
+                    <p className="text-[10px] text-center text-zinc-400 dark:text-zinc-550 mt-2.5 font-light leading-relaxed">
+                      {!isValidRAB 
+                        ? "*Tombol simpan & cetak aktif setelah seluruh validasi hijau."
+                        : "*Pastikan ID TKML dan Nama TKML sudah diisi di tab Identitas."}
                     </p>
                   )}
                 </div>
@@ -1856,6 +1877,19 @@ export default function RabDashboard() {
       {!isPrintMode && (
         <div className="fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 shadow-lg md:hidden">
           <div className="flex justify-around items-center h-16">
+            {/* Identitas Tab */}
+            <button
+              onClick={() => setActiveMobileTab("identity")}
+              className={`flex flex-col items-center justify-center w-full h-full text-xs font-semibold transition-colors ${
+                activeMobileTab === "identity"
+                  ? "text-indigo-600 dark:text-indigo-400"
+                  : "text-zinc-400 dark:text-zinc-500 hover:text-zinc-600"
+              }`}
+            >
+              <Database size={20} className="mb-1" />
+              <span>Identitas</span>
+            </button>
+
             {/* Overview / Presets Tab */}
             <button
               onClick={() => setActiveMobileTab("overview")}
