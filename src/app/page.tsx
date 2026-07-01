@@ -27,6 +27,7 @@ import {
   Search,
   Database,
   LogOut,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -192,9 +193,10 @@ export default function RabDashboard() {
     "identity" | "overview" | "items" | "validations"
   >("identity");
 
-  // Database / Proposal states
   const [proposalId, setProposalId] = useState<string>("");
   const [recipientName, setRecipientName] = useState<string>("");
+  const [versionName, setVersionName] = useState<string>("Versi 1");
+  const [participantVersions, setParticipantVersions] = useState<{ id: string; versionName: string; updatedAt: string }[]>([]);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isLoadingProposal, setIsLoadingProposal] = useState<boolean>(false);
   const [searchProposalId, setSearchProposalId] = useState<string>("");
@@ -245,6 +247,7 @@ export default function RabDashboard() {
           id: proposalId.trim(),
           name: recipientName.trim(),
           businessType,
+          versionName: versionName.trim() || "Versi 1",
           items,
         }),
       });
@@ -255,6 +258,13 @@ export default function RabDashboard() {
       }
 
       toast.success("RAB berhasil disimpan ke database!");
+
+      // Refresh version list for active participant
+      const refreshRes = await fetch(`/api/rab?id=${encodeURIComponent(proposalId.trim())}`);
+      if (refreshRes.ok) {
+        const refreshData = await refreshRes.json();
+        setParticipantVersions(refreshData.versions || []);
+      }
 
       // Update local storage tracking list
       const newSavedItem = {
@@ -273,6 +283,30 @@ export default function RabDashboard() {
     }
   };
 
+  const handleLoadSpecificVersion = async (id: string, version: string) => {
+    setIsLoadingProposal(true);
+    try {
+      const response = await fetch(
+        `/api/rab?id=${encodeURIComponent(id.trim())}&version=${encodeURIComponent(version.trim())}`
+      );
+      if (!response.ok) {
+        throw new Error("Gagal memuat versi spesifik.");
+      }
+      const data = await response.json();
+      setProposalId(data.participantId);
+      setRecipientName(data.name);
+      setBusinessType(data.businessType as RABType);
+      setVersionName(data.versionName);
+      setItems(data.items || []);
+      setSelectedPresetId("custom");
+      toast.success(`Berhasil memuat ${data.versionName}!`);
+    } catch (err: any) {
+      toast.error(err.message || "Gagal memuat versi");
+    } finally {
+      setIsLoadingProposal(false);
+    }
+  };
+
   const handleLoadFromDatabase = async (idToSearch?: string) => {
     const targetId = idToSearch || searchProposalId;
     if (!targetId.trim()) {
@@ -284,7 +318,7 @@ export default function RabDashboard() {
       const response = await fetch(`/api/rab?id=${encodeURIComponent(targetId.trim())}`);
       if (!response.ok) {
         if (response.status === 404) {
-          throw new Error("RAB dengan ID tersebut tidak ditemukan di database.");
+          throw new Error("Data TKML tidak ditemukan di database.");
         }
         const errData = await response.json();
         throw new Error(errData.error || "Gagal memuat data");
@@ -294,9 +328,14 @@ export default function RabDashboard() {
       setProposalId(data.id);
       setRecipientName(data.name);
       setBusinessType(data.businessType as RABType);
-      setItems(data.items || []);
-      setSelectedPresetId("custom");
-      toast.success("Data RAB berhasil dimuat!");
+      setParticipantVersions(data.versions || []);
+      
+      if (data.versions && data.versions.length > 0) {
+        // Load the latest version by default
+        await handleLoadSpecificVersion(data.id, data.versions[0].versionName);
+      } else {
+        toast.info("Peserta ditemukan tapi belum memiliki draf RAB.");
+      }
 
       // Update local storage tracking list
       const newSavedItem = {
@@ -632,6 +671,72 @@ export default function RabDashboard() {
     );
   }, [validationStatuses]);
 
+  const validationErrorsByGroup = useMemo(() => {
+    const errors = {
+      overall: false,
+      A: false,
+      B: false,
+      C: false,
+      D: false,
+      items: {} as Record<string, string>,
+    };
+
+    validationStatuses.forEach((v) => {
+      if (v.status === "invalid") {
+        if (v.id === 1) errors.overall = true;
+        if (v.id === 2) errors.A = true;
+        if (v.id === 3) errors.B = true;
+        if (v.id === 4) errors.C = true;
+        if (v.id === 5) errors.D = true;
+        
+        if (v.id === 6 || v.id === 7 || v.id === 8 || v.id === 9) {
+          items.forEach((item) => {
+            if (v.id === 6) {
+              const bannedWords = ["handphone", "hp", "smartphone", "motor", "mobil", "renovasi", "upah", "gaji", "honor"];
+              const nameLower = item.name.toLowerCase();
+              if (bannedWords.some(w => nameLower.includes(w))) {
+                errors.items[item.id] = "Barang dilarang sesuai Pedoman Kemnaker!";
+                if (item.category === "A") errors.A = true;
+                if (item.category === "B") errors.B = true;
+                if (item.category === "C") errors.C = true;
+                if (item.category === "D") errors.D = true;
+              }
+            }
+            if (v.id === 7) {
+              const nameLower = item.name.toLowerCase();
+              if (nameLower.includes("laptop") || nameLower.includes("komputer") || nameLower.includes("pc")) {
+                if (item.unitPrice > 10000000 || item.quantity > 1) {
+                  errors.items[item.id] = "Laptop/PC maksimal 1 unit & harga Rp10jt!";
+                  errors.A = true;
+                }
+              }
+            }
+            if (v.id === 8) {
+              const nameLower = item.name.toLowerCase();
+              if (
+                nameLower.includes("sewa bangunan") ||
+                nameLower.includes("sewa ruko") ||
+                nameLower.includes("sewa toko") ||
+                nameLower.includes("sewa gedung") ||
+                nameLower.includes("sewa tanah")
+              ) {
+                if (item.quantity > 1) {
+                  errors.items[item.id] = "Sewa tempat maksimal 1 bulan!";
+                  if (item.category === "A") errors.A = true;
+                  if (item.category === "B") errors.B = true;
+                  if (item.category === "C") errors.C = true;
+                  if (item.category === "D") errors.D = true;
+                }
+              }
+            }
+          });
+        }
+      }
+    });
+
+    return errors;
+  }, [validationStatuses, items]);
+
   // Actions
   const handleAddItem = (category: RABCategory) => {
     const raw = newItems[category];
@@ -935,6 +1040,38 @@ export default function RabDashboard() {
                     />
                   </div>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
+                      Jenis Usaha (Tipe)
+                    </label>
+                    <select
+                      value={businessType}
+                      onChange={(e) => {
+                        setBusinessType(e.target.value as any);
+                        if (selectedPresetId !== "custom") setSelectedPresetId("custom");
+                      }}
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200 font-medium cursor-pointer"
+                    >
+                      <option value="non-retail">Tipe 1 (Non Retail)</option>
+                      <option value="retail">Tipe 2 (Retail)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
+                      Nama Versi / Draf
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: Versi 1, Versi Cadangan"
+                      value={versionName}
+                      onChange={(e) => setVersionName(e.target.value)}
+                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-zinc-800 dark:text-zinc-200 font-medium"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -977,9 +1114,40 @@ export default function RabDashboard() {
                   </button>
                 </div>
 
+                {/* Versi Tersimpan di Database */}
+                {participantVersions.length > 0 && (
+                  <div className="mt-6 pt-6 border-t border-zinc-100 dark:border-zinc-800">
+                    <h3 className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-3">
+                      Versi Tersimpan di Database
+                    </h3>
+                    <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1">
+                      {participantVersions.map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => handleLoadSpecificVersion(proposalId, v.versionName)}
+                          className={`w-full flex justify-between items-center p-2.5 rounded-xl border transition-all text-xs ${
+                            versionName === v.versionName
+                              ? "border-indigo-500 bg-indigo-500/5 dark:bg-indigo-950/20 text-indigo-650 dark:text-indigo-400 font-bold"
+                              : "border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 hover:bg-zinc-100 dark:hover:bg-zinc-800/50 text-zinc-700 dark:text-zinc-300"
+                          }`}
+                        >
+                          <span className="truncate max-w-[150px]">{v.versionName}</span>
+                          <span className="text-[10px] text-zinc-400 font-light font-mono shrink-0">
+                            {new Date(v.updatedAt).toLocaleDateString("id-ID", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* List RAB di Perangkat Ini */}
                 {mySavedProposals.length > 0 && (
-                  <div className="mt-6 pt-6 border-t border-zinc-100 dark:border-zinc-800">
+                  <div className="mt-6 pt-6 border-t border-zinc-100 dark:border-zinc-850">
                     <h3 className="text-xs font-bold text-zinc-550 dark:text-zinc-400 uppercase tracking-wider mb-3">
                       Daftar RAB di Perangkat Ini
                     </h3>
@@ -1032,65 +1200,24 @@ export default function RabDashboard() {
                   <span>1. Pilih Tipe Usaha & Preset Template</span>
                 </h2>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                      Preset Template Dummy
-                    </label>
-                    <select
-                      value={selectedPresetId}
-                      onChange={(e) => setSelectedPresetId(e.target.value)}
-                      className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      {templates.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} (
-                          {t.type === "non-retail" ? "Non-Retail" : "Retail"})
-                        </option>
-                      ))}
-                      <option value="custom">
-                        Kustom (Mulai dari Nol / Kosong)
+                <div className="mb-4">
+                  <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
+                    Preset Template Dummy (Opsional)
+                  </label>
+                  <select
+                    value={selectedPresetId}
+                    onChange={(e) => setSelectedPresetId(e.target.value)}
+                    className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.type === "non-retail" ? "Non-Retail" : "Retail"})
                       </option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
-                      Tipe Usaha
-                    </label>
-                    <div className="flex rounded-xl bg-zinc-100 dark:bg-zinc-950 p-1 border border-zinc-200 dark:border-zinc-800">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBusinessType("non-retail");
-                          if (selectedPresetId !== "custom")
-                            setSelectedPresetId("custom");
-                        }}
-                        className={`flex-1 text-center py-2 text-xs font-bold rounded-lg transition-all ${
-                          businessType === "non-retail"
-                            ? "bg-white dark:bg-zinc-800 shadow-sm text-indigo-600 dark:text-indigo-400"
-                            : "text-zinc-500"
-                        }`}
-                      >
-                        Tipe 1 - Non Retail
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBusinessType("retail");
-                          if (selectedPresetId !== "custom")
-                            setSelectedPresetId("custom");
-                        }}
-                        className={`flex-1 text-center py-2 text-xs font-bold rounded-lg transition-all ${
-                          businessType === "retail"
-                            ? "bg-white dark:bg-zinc-800 shadow-sm text-indigo-600 dark:text-indigo-400"
-                            : "text-zinc-500"
-                        }`}
-                      >
-                        Tipe 2 - Retail
-                      </button>
-                    </div>
-                  </div>
+                    ))}
+                    <option value="custom">
+                      Kustom (Mulai dari Nol / Kosong)
+                    </option>
+                  </select>
                 </div>
 
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-2 bg-zinc-50 dark:bg-zinc-950 p-3 rounded-xl border border-zinc-100 dark:border-zinc-800">
@@ -1197,102 +1324,130 @@ export default function RabDashboard() {
             <div
               className={`lg:col-span-1 lg:sticky lg:top-6 space-y-4 ${activeMobileTab === "validations" ? "block" : "hidden md:block"}`}
             >
-              {/* VALIDATION CARD */}
               <div className="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-sm">
                 <div className="flex justify-between items-center mb-4">
                   <h2 className="text-lg font-bold">Validasi Pedoman RAB</h2>
                   <span
                     className={`text-xs px-2 py-1 rounded-md font-bold uppercase ${
-                      isValidRAB
-                        ? "bg-emerald-500/10 text-emerald-500"
-                        : "bg-red-500/10 text-red-500"
+                      items.length === 0
+                        ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-450 dark:text-zinc-500"
+                        : isValidRAB
+                          ? "bg-emerald-500/10 text-emerald-500"
+                          : "bg-red-500/10 text-red-500"
                     }`}
                   >
-                    {isValidRAB ? "RAB Valid" : "RAB Belum Valid"}
+                    {items.length === 0 ? "RAB Kosong" : isValidRAB ? "RAB Valid" : "RAB Belum Valid"}
                   </span>
                 </div>
 
-                <div className="space-y-3 max-h-[450px] overflow-y-auto pr-1">
-                  {validationStatuses.map((rule) => (
-                    <div
-                      key={rule.id}
-                      className={`p-3 rounded-xl border text-xs transition-all ${
-                        rule.status === "valid"
-                          ? "bg-emerald-500/5 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-900/30 text-emerald-800 dark:text-emerald-300"
-                          : rule.status === "invalid"
-                            ? "bg-red-500/5 dark:bg-red-500/10 border-red-200 dark:border-red-900/30 text-red-800 dark:text-red-400"
-                            : "bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400"
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        {rule.status === "valid" && (
-                          <CheckCircle
-                            size={14}
-                            className="shrink-0 mt-0.5 text-emerald-500"
-                          />
-                        )}
-                        {rule.status === "invalid" && (
-                          <AlertCircle
-                            size={14}
-                            className="shrink-0 mt-0.5 text-red-500"
-                          />
-                        )}
-                        {rule.status === "info" && (
-                          <Info
-                            size={14}
-                            className="shrink-0 mt-0.5 text-zinc-500"
-                          />
-                        )}
+                {items.length === 0 ? (
+                  <div className="p-4 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-zinc-400 text-xs py-8 bg-zinc-50/20 dark:bg-zinc-950/10">
+                    <Info size={20} className="mx-auto text-zinc-400 mb-2" />
+                    <p className="font-semibold">Belum Ada Item Belanja</p>
+                    <p className="font-light mt-1">Masukkan item belanja terlebih dahulu untuk mengaktifkan validasi pedoman secara otomatis.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[450px] overflow-y-auto pr-1">
+                    {validationStatuses.map((rule) => (
+                      <div
+                        key={rule.id}
+                        className={`p-3 rounded-xl border text-xs transition-all ${
+                          rule.status === "valid"
+                            ? "bg-emerald-500/5 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-900/30 text-emerald-800 dark:text-emerald-300"
+                            : rule.status === "invalid"
+                              ? "bg-red-500/5 dark:bg-red-500/10 border-red-200 dark:border-red-900/30 text-red-800 dark:text-red-400"
+                              : "bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          {rule.status === "valid" && (
+                            <CheckCircle
+                              size={14}
+                              className="shrink-0 mt-0.5 text-emerald-500"
+                            />
+                          )}
+                          {rule.status === "invalid" && (
+                            <AlertCircle
+                              size={14}
+                              className="shrink-0 mt-0.5 text-red-500"
+                            />
+                          )}
+                          {rule.status === "info" && (
+                            <Info
+                              size={14}
+                              className="shrink-0 mt-0.5 text-zinc-500"
+                            />
+                          )}
 
-                        <div>
-                          <p className="font-bold">{rule.name}</p>
-                          <p className="mt-1 font-light opacity-90">
-                            {rule.message}
-                          </p>
+                          <div>
+                            <p className="font-bold">{rule.name}</p>
+                            <p className="mt-1 font-light opacity-90">
+                              {rule.message}
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
 
-                {/* Simpan & Cetak RAB Buttons */}
+                {/* Simpan & Cetak & Kembali Buttons */}
                 <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
-                  <button
-                    onClick={handleSaveToDatabase}
-                    disabled={isSaving || !isValidRAB || !proposalId.trim() || !recipientName.trim()}
-                    className={`w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-bold shadow-md transition-all ${
-                      isValidRAB && proposalId.trim() && recipientName.trim()
-                        ? "bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer hover:scale-[1.01] hover:shadow-lg"
-                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-450 dark:text-zinc-600 cursor-not-allowed"
-                    }`}
-                  >
-                    {isSaving ? (
-                      <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                    ) : (
+                  {items.length === 0 ? (
+                    <button
+                      disabled
+                      className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-zinc-100 dark:bg-zinc-850 text-zinc-400 dark:text-zinc-655 rounded-xl font-bold cursor-not-allowed"
+                    >
                       <Save size={18} />
-                    )}
-                    <span>Simpan RAB ke Database</span>
-                  </button>
+                      <span>Simpan RAB ke Database</span>
+                    </button>
+                  ) : isValidRAB ? (
+                    <>
+                      <button
+                        onClick={handleSaveToDatabase}
+                        disabled={isSaving || !proposalId.trim() || !recipientName.trim()}
+                        className={`w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-bold shadow-md transition-all ${
+                          proposalId.trim() && recipientName.trim()
+                            ? "bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer hover:scale-[1.01] hover:shadow-lg"
+                            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-450 dark:text-zinc-600 cursor-not-allowed"
+                        }`}
+                      >
+                        {isSaving ? (
+                          <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                        ) : (
+                          <Save size={18} />
+                        )}
+                        <span>Simpan RAB ke Database</span>
+                      </button>
 
-                  <button
-                    onClick={() => setIsPrintMode(true)}
-                    disabled={!isValidRAB}
-                    className={`w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-bold shadow-md transition-all ${
-                      isValidRAB
-                        ? "bg-emerald-500 hover:bg-emerald-600 text-white cursor-pointer hover:scale-[1.01] hover:shadow-lg"
-                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-600 cursor-not-allowed"
-                    }`}
-                  >
-                    <Printer size={18} />
-                    <span>Cetak / Ekspor Dokumen RAB</span>
-                  </button>
+                      <button
+                        onClick={() => setIsPrintMode(true)}
+                        className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-bold shadow-md hover:shadow-lg hover:scale-[1.01] transition-all cursor-pointer"
+                      >
+                        <Printer size={18} />
+                        <span>Cetak / Ekspor Dokumen RAB</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveMobileTab("items");
+                          toast.info("Silakan perbaiki item belanja yang ditandai merah");
+                        }}
+                        className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/30 rounded-xl font-bold shadow-sm transition-all cursor-pointer"
+                      >
+                        <ArrowLeft size={16} />
+                        <span>Kembali ke Input RAB (Perbaiki)</span>
+                      </button>
 
-                  {(!isValidRAB || !proposalId.trim() || !recipientName.trim()) && (
-                    <p className="text-[10px] text-center text-zinc-400 dark:text-zinc-550 mt-2.5 font-light leading-relaxed">
-                      {!isValidRAB 
-                        ? "*Tombol simpan & cetak aktif setelah seluruh validasi hijau."
-                        : "*Pastikan ID TKML dan Nama TKML sudah diisi di tab Identitas."}
-                    </p>
+                      {(!proposalId.trim() || !recipientName.trim()) && (
+                        <p className="text-[10px] text-center text-zinc-400 dark:text-zinc-550 mt-2.5 font-light leading-relaxed">
+                          *Pastikan ID TKML dan Nama TKML sudah diisi di tab Identitas.
+                        </p>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -1352,10 +1507,16 @@ export default function RabDashboard() {
 
                 const isOut = isOver || isUnder;
 
+                const hasError = validationErrorsByGroup[catCode] && catItems.length > 0;
+
                 return (
                   <div
                     key={catCode}
-                    className="bg-white dark:bg-zinc-900 md:rounded-2xl border-y md:border border-zinc-200 dark:border-zinc-800 md:shadow-sm -mx-4 md:mx-0"
+                    className={`bg-white dark:bg-zinc-900 md:rounded-2xl border-y md:border md:shadow-sm -mx-4 md:mx-0 transition-all ${
+                      hasError
+                        ? "border-red-400 dark:border-red-900/60 ring-1 ring-red-400 dark:ring-red-900/30"
+                        : "border-zinc-200 dark:border-zinc-800"
+                    }`}
                   >
                     {/* Sticky Header with Local Progress bar */}
                     <CategoryHeaderSticky
@@ -1404,25 +1565,37 @@ export default function RabDashboard() {
                               </td>
                             </tr>
                           ) : (
-                            catItems.map((item) => (
-                              <tr
-                                key={item.id}
-                                className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50"
-                              >
-                                <td className="px-6 py-3.5">
-                                  <input
-                                    type="text"
-                                    value={item.name}
-                                    onChange={(e) =>
-                                      handleUpdateItemValue(
-                                        item.id,
-                                        "name",
-                                        e.target.value,
-                                      )
-                                    }
-                                    className="bg-transparent border-b border-transparent hover:border-zinc-300 focus:border-indigo-500 w-full focus:outline-none py-0.5 text-zinc-800 dark:text-zinc-200"
-                                  />
-                                  <input
+                            catItems.map((item) => {
+                              const itemError = validationErrorsByGroup.items[item.id];
+                              return (
+                                <tr
+                                  key={item.id}
+                                  className={`transition-colors ${
+                                    itemError
+                                      ? "bg-red-500/5 hover:bg-red-500/10 dark:bg-red-950/5 dark:hover:bg-red-950/10"
+                                      : "hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50"
+                                  }`}
+                                >
+                                  <td className="px-6 py-3.5">
+                                    <input
+                                      type="text"
+                                      value={item.name}
+                                      onChange={(e) =>
+                                        handleUpdateItemValue(
+                                          item.id,
+                                          "name",
+                                          e.target.value,
+                                        )
+                                      }
+                                      className="bg-transparent border-b border-transparent hover:border-zinc-300 focus:border-indigo-500 w-full focus:outline-none py-0.5 text-zinc-800 dark:text-zinc-200 font-medium"
+                                    />
+                                    {itemError && (
+                                      <span className="text-[10px] text-red-500 dark:text-red-400 font-bold mt-1 flex items-center gap-1">
+                                        <AlertCircle size={10} className="shrink-0" />
+                                        {itemError}
+                                      </span>
+                                    )}
+                                    <input
                                     type="text"
                                     placeholder="Tambah catatan/spesifikasi..."
                                     value={item.notes || ""}
@@ -1500,7 +1673,8 @@ export default function RabDashboard() {
                                   </button>
                                 </td>
                               </tr>
-                            ))
+                            );
+                          })
                           )}
 
                           {/* INLINE FORM TAMBAH ITEM */}
@@ -1635,23 +1809,38 @@ export default function RabDashboard() {
                           Belum ada item pengeluaran di kategori ini.
                         </p>
                       ) : (
-                        catItems.map((item) => (
-                          <div key={item.id} className="pb-4 space-y-3">
-                            <div className="flex items-start justify-between gap-2 pt-2">
-                              <div className="flex-1">
-                                <input
-                                  type="text"
-                                  value={item.name}
-                                  onChange={(e) =>
-                                    handleUpdateItemValue(
-                                      item.id,
-                                      "name",
-                                      e.target.value,
-                                    )
-                                  }
-                                  className="bg-transparent border-b border-zinc-200 dark:border-zinc-800 focus:border-indigo-500 w-full focus:outline-none py-1 text-sm font-semibold text-zinc-850 dark:text-zinc-200"
-                                />
-                                <input
+                        catItems.map((item) => {
+                          const itemError = validationErrorsByGroup.items[item.id];
+                          return (
+                            <div
+                              key={item.id}
+                              className={`pb-4 space-y-3 px-3 py-2 rounded-xl transition-all border ${
+                                itemError
+                                  ? "bg-red-500/5 border-red-200 dark:border-red-900/30"
+                                  : "border-transparent"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2 pt-2">
+                                <div className="flex-1">
+                                  <input
+                                    type="text"
+                                    value={item.name}
+                                    onChange={(e) =>
+                                      handleUpdateItemValue(
+                                        item.id,
+                                        "name",
+                                        e.target.value,
+                                      )
+                                    }
+                                    className="bg-transparent border-b border-zinc-200 dark:border-zinc-800 focus:border-indigo-500 w-full focus:outline-none py-1 text-sm font-semibold text-zinc-850 dark:text-zinc-200"
+                                  />
+                                  {itemError && (
+                                    <span className="text-[10px] text-red-500 dark:text-red-400 font-bold mt-1 flex items-center gap-1">
+                                      <AlertCircle size={10} className="shrink-0" />
+                                      {itemError}
+                                    </span>
+                                  )}
+                                  <input
                                   type="text"
                                   placeholder="Tambah catatan/spesifikasi..."
                                   value={item.notes || ""}
@@ -1734,7 +1923,8 @@ export default function RabDashboard() {
                               </span>
                             </div>
                           </div>
-                        ))
+                        );
+                      })
                       )}
 
                       {/* Mobile Form Add Item */}
@@ -1868,6 +2058,49 @@ export default function RabDashboard() {
                   </div>
                 );
               })}
+
+              {/* DYNAMIC ACTION BUTTON (SIMPAN / CEK VALIDASI) */}
+              <div className="bg-white dark:bg-zinc-900 rounded-2xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row justify-between items-center gap-4 mt-6">
+                <div>
+                  <h4 className="font-bold text-sm">Status Dokumen RAB</h4>
+                  <p className="text-xs text-zinc-550 dark:text-zinc-400 font-light mt-0.5">
+                    {isValidRAB
+                      ? "RAB lengkap dan sesuai ketentuan. Siap disimpan ke database."
+                      : `Terdapat ${validationStatuses.filter(v => v.status === "invalid").length} ketentuan yang belum sesuai pedoman.`}
+                  </p>
+                </div>
+                <div className="w-full sm:w-auto">
+                  {isValidRAB ? (
+                    <button
+                      onClick={handleSaveToDatabase}
+                      disabled={isSaving || !proposalId.trim() || !recipientName.trim()}
+                      className={`w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold shadow-md transition-all cursor-pointer ${
+                        proposalId.trim() && recipientName.trim()
+                          ? "bg-indigo-600 hover:bg-indigo-700 text-white hover:shadow-lg hover:scale-[1.01]"
+                          : "bg-zinc-100 dark:bg-zinc-800 text-zinc-450 dark:text-zinc-650 cursor-not-allowed"
+                      }`}
+                    >
+                      {isSaving ? (
+                        <span className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                      ) : (
+                        <Save size={16} />
+                      )}
+                      <span>Simpan RAB ke Database</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setActiveMobileTab("validations");
+                        toast.info("Membuka tab Validasi untuk memeriksa error");
+                      }}
+                      className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg hover:scale-[1.01] transition-all cursor-pointer animate-pulse"
+                    >
+                      <AlertTriangle size={16} />
+                      <span>Cek Validasi ({validationStatuses.filter(v => v.status === "invalid").length} Error)</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>

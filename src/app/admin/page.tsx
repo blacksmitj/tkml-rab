@@ -32,6 +32,8 @@ interface RabItem {
 
 interface RabProposal {
   id: string;
+  participantId: string;
+  versionName: string;
   name: string;
   businessType: string;
   createdAt: string;
@@ -115,8 +117,9 @@ export default function AdminDashboard() {
     if (!q) return proposals;
     return proposals.filter(
       (p) =>
-        p.id.toLowerCase().includes(q) ||
+        p.participantId.toLowerCase().includes(q) ||
         p.name.toLowerCase().includes(q) ||
+        p.versionName.toLowerCase().includes(q) ||
         p.businessType.toLowerCase().includes(q)
     );
   }, [proposals, searchQuery]);
@@ -259,6 +262,7 @@ export default function AdminDashboard() {
               <thead>
                 <tr className="border-b border-zinc-200 dark:border-zinc-800 text-zinc-400 uppercase tracking-wider text-[10px] bg-zinc-50/50 dark:bg-zinc-950/20">
                   <th className="px-6 py-4 font-semibold">ID TKML</th>
+                  <th className="px-6 py-4 font-semibold">Versi</th>
                   <th className="px-6 py-4 font-semibold">Nama TKML</th>
                   <th className="px-6 py-4 font-semibold">Jenis Usaha</th>
                   <th className="px-4 py-4 font-semibold text-center">Jumlah Item</th>
@@ -270,14 +274,14 @@ export default function AdminDashboard() {
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800/60">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-zinc-400 font-light italic">
+                    <td colSpan={8} className="px-6 py-12 text-center text-zinc-400 font-light italic">
                       <span className="inline-block h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mb-2"></span>
                       <div>Memuat data draf RAB...</div>
                     </td>
                   </tr>
                 ) : filteredProposals.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-12 text-center text-zinc-400 font-light italic">
+                    <td colSpan={8} className="px-6 py-12 text-center text-zinc-400 font-light italic">
                       Tidak ditemukan data draf RAB yang cocok.
                     </td>
                   </tr>
@@ -289,7 +293,10 @@ export default function AdminDashboard() {
                     return (
                       <tr key={prop.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50 transition-colors">
                         <td className="px-6 py-4 font-bold font-mono text-zinc-700 dark:text-zinc-300">
-                          {prop.id}
+                          {prop.participantId}
+                        </td>
+                        <td className="px-6 py-4 font-semibold text-indigo-600 dark:text-indigo-400">
+                          {prop.versionName}
                         </td>
                         <td className="px-6 py-4 font-semibold text-zinc-800 dark:text-zinc-200">
                           {prop.name}
@@ -363,10 +370,10 @@ export default function AdminDashboard() {
               <div className="flex justify-between items-center p-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/20">
                 <div>
                   <h3 className="font-extrabold text-lg text-zinc-800 dark:text-zinc-150">
-                    Rincian Belanja RAB - {selectedProposal.name}
+                    Rincian Belanja RAB - {selectedProposal.name} ({selectedProposal.versionName})
                   </h3>
                   <p className="text-zinc-450 dark:text-zinc-500 text-xs font-light mt-0.5 font-mono">
-                    ID TKML: {selectedProposal.id} | Tipe Usaha: {selectedProposal.businessType === "non-retail" ? "Tipe 1 (Non Retail)" : "Tipe 2 (Retail)"}
+                    ID TKML: {selectedProposal.participantId} | Tipe Usaha: {selectedProposal.businessType === "non-retail" ? "Tipe 1 (Non Retail)" : "Tipe 2 (Retail)"}
                   </p>
                 </div>
                 <button

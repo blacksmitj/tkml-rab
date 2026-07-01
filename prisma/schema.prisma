@@ -7,12 +7,17 @@ generator client {
 }
 
 model RabProposal {
-  id           String    @id
-  name         String
-  businessType String    // 'non-retail' | 'retail'
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  items        RabItem[]
+  id            String      @id @default(uuid())
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  versionName   String      @default("Versi 1")
+  name          String
+  businessType  String       // 'non-retail' | 'retail'
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  items         RabItem[]
+
+  @@unique([participantId, versionName])
 }
 
 model RabItem {
@@ -26,4 +31,13 @@ model RabItem {
   total        Float
   category     String      // 'A' | 'B' | 'C' | 'D'
   notes        String?
+}
+
+model Participant {
+  id           String        @id // ID TKML
+  name         String        // Nama TKML
+  businessType String        // 'non-retail' | 'retail'
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  proposals    RabProposal[]
 }
