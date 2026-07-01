@@ -1,0 +1,29 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model RabProposal {
+  id           String    @id
+  name         String
+  businessType String    // 'non-retail' | 'retail'
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  items        RabItem[]
+}
+
+model RabItem {
+  id           String      @id @default(uuid())
+  proposalId   String
+  proposal     RabProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  name         String
+  quantity     Int
+  unit         String
+  unitPrice    Float
+  total        Float
+  category     String      // 'A' | 'B' | 'C' | 'D'
+  notes        String?
+}
